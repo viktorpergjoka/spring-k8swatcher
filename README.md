@@ -3,7 +3,7 @@ Spring-K8sWatcher
 [![Build](https://github.com/viktorpergjoka/spring-k8swatcher/actions/workflows/build.yml/badge.svg)](https://github.com/viktorpergjoka/spring-k8swatcher/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.k8swatcher/spring-k8swatcher?label=Maven%20Central)](https://central.sonatype.com/artifact/io.k8swatcher/spring-k8swatcher)
 
-![Fabric8](https://img.shields.io/badge/Fabric8-7.7.0-blue?logo=kubernetes)
+![Fabric8](https://img.shields.io/badge/Fabric8-8.0.0-blue?logo=kubernetes)
 
 Spring-K8sWatcher is a lightweight Spring Boot library for watching Kubernetes resource events. It wraps the Fabric8 Kubernetes Client Informer API behind simple annotations — no boilerplate needed.
 
@@ -25,6 +25,11 @@ Watch any Kubernetes resource for changes (ADD, UPDATE, DELETE) including Custom
 
 ## Prerequisites
 
+| spring-k8swatcher | Spring Boot | Fabric8 Kubernetes Client | Java |
+|-------------------|-------------|---------------------------|------|
+| 2.x               | 4.x         | 8.x                       | 17+  |
+| 1.0.x             | 3.x         | 7.x                       | 17+  |
+
 Add dependency:
 
 You don't need a web context like spring-boot-starter-web. spring-boot-starter is sufficient.
@@ -40,7 +45,7 @@ Maven:
 <dependency>
   <groupId>io.k8swatcher</groupId>
   <artifactId>spring-k8swatcher</artifactId>
-  <version>1.0.9</version>
+  <version>2.0.0</version>
 </dependency>
 
 ```
@@ -49,7 +54,7 @@ Gradle:
 
 ```
 implementation 'org.springframework.boot:spring-boot-starter'
-implementation 'io.k8swatcher:spring-k8swatcher:1.0.9'
+implementation 'io.k8swatcher:spring-k8swatcher:2.0.0'
 
 ```
 
@@ -61,7 +66,7 @@ Maven:
 <dependency>
   <groupId>io.k8swatcher</groupId>
   <artifactId>spring-k8swatcher</artifactId>
-  <version>1.0.9</version>
+  <version>2.0.0</version>
   <exclusions>
      <exclusion>
          <groupId>io.fabric8</groupId>
@@ -75,7 +80,7 @@ Maven:
 Gradle:
 
 ```
-implementation ('io.k8swatcher:spring-k8swatcher:1.0.9'){
+implementation ('io.k8swatcher:spring-k8swatcher:2.0.0'){
     exclude group: 'io.fabric8', module: 'kubernetes-client'
 }
 
