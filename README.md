@@ -30,6 +30,20 @@ Watch any Kubernetes resource for changes (ADD, UPDATE, DELETE) including Custom
 | 2.x               | 4.x         | 8.x                       | 17+  |
 | 1.0.x             | 3.x         | 7.x                       | 17+  |
 
+> **Spring Boot 3.x:** use spring-k8swatcher 1.0.x. Version 2.x depends on fabric8 8, which needs
+> Jackson 3 (`jackson-annotations` ≥ 2.20) and Netty 4.2, but Spring Boot 3's dependency management
+> pins older versions. The application then fails at startup with errors like
+> `NoClassDefFoundError: com/fasterxml/jackson/annotation/JsonSerializeAs` or
+> `NoClassDefFoundError: io/netty/channel/MultiThreadIoEventLoopGroup`.
+>
+> If you must use 2.x on Spring Boot 3 (not officially supported), you can override the managed versions:
+>
+> ```groovy
+> ext['jackson-bom.version'] = '2.22.0'
+> ext['netty.version'] = '4.2.18.Final'
+> ```
+> This also upgrades your application's own Jackson 2 libraries.
+
 Add dependency:
 
 You don't need a web context like spring-boot-starter-web. spring-boot-starter is sufficient.
@@ -343,19 +357,17 @@ The Java classes would be the following:
 public class CronTab extends CustomResource<CronTabSpec, CronTabStatus> implements Namespaced { }
 
 
-@JsonDeserialize()
-public class CronTabSpec implements KubernetesResource {
+public class CronTabSpec {
 
     private String cronSpec;
     private String image;
     private int replicas;
     
-    //getters and setter
+    //getters and setters
 
 }
 
-@JsonDeserialize()
-public class CronTabStatus implements KubernetesResource {
+public class CronTabStatus {
 
     private String labelSelector;
     private int replicas;

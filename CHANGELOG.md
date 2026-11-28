@@ -11,7 +11,11 @@
 * Spotless plugin upgrade from 7.2.1 to 8.9.0
 
 #### _**Note**_: Breaking changes
-* Requires Spring Boot 4.x. Spring Boot 3.x users should stay on 1.0.x
+* Requires Spring Boot 4.x. Spring Boot 3.x users should stay on 1.0.x. On Spring Boot 3 the application fails at
+  startup with `NoClassDefFoundError` (Jackson/Netty version conflicts). See the README Prerequisites section
+* Jackson 3: Custom Resource spec/status classes should be plain POJOs. If they implement `KubernetesResource` and use
+  `@JsonDeserialize`, it must be imported from `tools.jackson.databind.annotation` instead of
+  `com.fasterxml.jackson.databind.annotation`. See the README Custom Resource Definitions section
 * fabric8 8.0.0 defaults to the Vert.x 5 HttpClient (`kubernetes-httpclient-vertx-5`). If you exclude the default
   HttpClient to use another one, change the exclusion from `kubernetes-httpclient-vertx` to `kubernetes-httpclient-vertx-5`.
   See the [fabric8 migration guide](https://github.com/fabric8io/kubernetes-client/blob/main/doc/MIGRATION-v8.md)
