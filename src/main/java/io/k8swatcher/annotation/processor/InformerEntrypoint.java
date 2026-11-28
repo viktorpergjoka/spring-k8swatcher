@@ -20,7 +20,8 @@ import io.k8swatcher.annotation.validate.AnnotationValidator;
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -31,9 +32,12 @@ import org.springframework.stereotype.Component;
 @SuppressWarnings("rawtypes")
 public class InformerEntrypoint {
 
+    static final String KEEP_ALIVE_THREAD_NAME = "k8s-informer-keep-alive";
+
     private final AnnotationValidator validator;
     private final InformerCreator informerCreator;
     private List<SharedIndexInformer> informerList;
+    private Thread keepAliveThread;
 
     public InformerEntrypoint(AnnotationValidator validator, InformerCreator informerCreator) {
         this.validator = validator;
@@ -46,16 +50,34 @@ public class InformerEntrypoint {
         validateAnnotations();
         this.informerList = informerCreator.createInformers();
         informerList.forEach(SharedIndexInformer::start);
+        startKeepAliveThread();
+    }
 
-        boolean isRunning = informerList.stream().anyMatch(SharedIndexInformer::isRunning);
-        while (isRunning) {
-            try {
-                isRunning = informerList.stream().anyMatch(SharedIndexInformer::isRunning);
-                Thread.sleep(TimeUnit.SECONDS.toMillis(1));
-            } catch (InterruptedException e) {
-                throw new RuntimeException(e);
-            }
+    private void startKeepAliveThread() {
+        if (informerList.isEmpty()) {
+            return;
         }
+        CompletableFuture<?>[] stopped = informerList.stream()
+                .map(informer -> informer.stopped().toCompletableFuture())
+                .toArray(CompletableFuture[]::new);
+        CompletableFuture<Void> allStopped = CompletableFuture.allOf(stopped);
+
+        keepAliveThread = new Thread(
+                () -> {
+                    try {
+                        allStopped.join();
+                    } catch (CompletionException e) {
+                        log.error("Informer stopped with an error", e.getCause());
+                    }
+                    log.info("All informers stopped");
+                },
+                KEEP_ALIVE_THREAD_NAME);
+        keepAliveThread.setDaemon(false);
+        keepAliveThread.start();
+    }
+
+    Thread getKeepAliveThread() {
+        return keepAliveThread;
     }
 
     private void validateAnnotations() {
