@@ -215,7 +215,8 @@ You can set them in the `@Informer` annotation or in `application.yml`.
 
 ### In the annotation
 
-Labels are written as `"key=value"`.
+Labels are written like Kubernetes label selectors: `"key=value"`, or `"key in (value1,value2)"` for
+[several values](#several-values-for-one-label).
 
 ```java
 @Informer(nsNames = {"foo", "bar"}, resLabels = {"app=foo"}, resyncPeriod = 2000)
@@ -299,22 +300,25 @@ k8swatcher:
           - baz
 ```
 
-This watches resources with the label `app=foo`, `app=bar` **or** `app=baz`.
+This watches resources with the label `app=foo`, `app=bar` **or** `app=baz`. It is the same as the Kubernetes
+label selector `app in (foo,bar,baz)`. The short form `app: foo,bar,baz` does the same.
 
-Do not write the key several times instead. YAML does not allow the same key twice, so the application fails
-at startup:
+In the annotation, use the Kubernetes `in` syntax:
+
+```java
+@Informer(resLabels = {"app in (foo,bar,baz)"})
+```
+
+Do not write the key several times instead. The application fails at startup:
 
 ```yaml
 resLabels:
   app: foo
   app: bar    # does not work: duplicate key
-  app: baz    # does not work: duplicate key
 ```
 
-In the annotation, repeat the key:
-
 ```java
-@Informer(resLabels = {"app=foo", "app=bar", "app=baz"})
+@Informer(resLabels = {"app=foo", "app=bar"})    // does not work: duplicate key
 ```
 
 Different labels still mean "and":
@@ -327,9 +331,14 @@ resLabels:
   tier: backend
 ```
 
-This watches resources that have `app=foo` or `app=bar`, **and** also `tier=backend`.
+```java
+@Informer(resLabels = {"app in (foo,bar)", "tier=backend"})
+```
 
-"Or" between different labels (`app=foo` or `tier=backend`) is not possible.
+Both watch resources that have `app=foo` or `app=bar`, **and** also `tier=backend`.
+
+"Or" between different labels (`app=foo` or `tier=backend`) is not possible. Other selector operators
+(`notin`, `!=`, `!key`) are not supported.
 
 The same works for `nsLabels`.
 

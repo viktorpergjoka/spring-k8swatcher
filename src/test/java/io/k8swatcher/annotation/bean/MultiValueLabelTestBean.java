@@ -18,6 +18,6 @@ package io.k8swatcher.annotation.bean;
 import io.k8swatcher.annotation.Informer;
 
 @Informer(
-        nsLabels = {"kubernetes.io/metadata.name=foo", "kubernetes.io/metadata.name=bar"},
-        resLabels = {"app=foo", "app=bar"})
+        nsLabels = {"kubernetes.io/metadata.name in (foo,bar)"},
+        resLabels = {"app in (foo, bar)", "tier=backend"})
 public class MultiValueLabelTestBean {}

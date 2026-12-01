@@ -21,12 +21,12 @@ import io.k8swatcher.annotation.EventType;
 import io.k8swatcher.annotation.Informer;
 import io.k8swatcher.annotation.Watch;
 import io.k8swatcher.annotation.cfg.InformerConfigurationProperty;
+import io.k8swatcher.annotation.cfg.LabelRequirement;
 import io.k8swatcher.annotation.processor.KubeClientFactory;
 import jakarta.annotation.PostConstruct;
 import java.lang.reflect.MalformedParametersException;
 import java.lang.reflect.Method;
 import java.util.*;
-import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
@@ -172,26 +172,28 @@ public class AnnotationValidator {
     }
 
     private void validateLabels(Informer informer, Class<?> beanClass) {
-        String[] nsLabels = informer.nsLabels();
-        String[] resLabels = informer.resLabels();
-        String[] nsNames = informer.nsNames();
+        checkLabels(informer.nsLabels(), beanClass);
+        checkLabels(informer.resLabels(), beanClass);
+        checkForDuplicateNsNames(informer.nsNames(), beanClass);
+    }
 
-        Consumer<String[]> validateLabel =
-                (String[] labels) -> Arrays.asList(labels).forEach(label -> {
-                    String[] splittedLabel = label.split("=");
-                    if (splittedLabel.length != 2) {
-                        throw new MalformedParametersException("Invalid label for "
-                                + label
-                                + "in class "
-                                + beanClass.getName()
-                                + ". Format has to be key=value");
-                    }
-                });
-        validateLabel.accept(nsLabels);
-        validateLabel.accept(resLabels);
-
-        // The same label key may be used several times: the values are then combined with "or".
-        checkForDuplicateNsNames(nsNames, beanClass);
+    private void checkLabels(String[] labels, Class<?> beanClass) {
+        List<String> keys = new ArrayList<>();
+        for (String label : labels) {
+            try {
+                keys.add(LabelRequirement.parse(label).key());
+            } catch (IllegalArgumentException e) {
+                throw new MalformedParametersException("Invalid label '" + label + "' in class " + beanClass.getName()
+                        + ". Format has to be " + LabelRequirement.FORMAT);
+            }
+        }
+        if (new HashSet<>(keys).size() < keys.size()) {
+            throw new IllegalArgumentException("Duplicate key found in "
+                    + beanClass.getName()
+                    + ". You cannot define the same key twice. To match several values of one label use"
+                    + " key in (value1,value2). You defined the following keys: "
+                    + keys.stream().sorted().toList());
+        }
     }
 
     private void checkForDuplicateNsNames(String[] nsNames, Class<?> beanClass) {

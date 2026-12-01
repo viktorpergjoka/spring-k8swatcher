@@ -28,6 +28,7 @@ import io.k8swatcher.annotation.Watch;
 import io.k8swatcher.annotation.cfg.InformerConfiguration;
 import io.k8swatcher.annotation.cfg.InformerConfigurationProperty;
 import io.k8swatcher.annotation.cfg.InformerContext;
+import io.k8swatcher.annotation.cfg.LabelRequirement;
 import java.lang.reflect.Method;
 import java.util.*;
 import java.util.function.Function;
@@ -146,12 +147,14 @@ public class InformerCreator {
     }
 
     private Map<String, List<String>> toLabelMap(String[] labels) {
-        return Arrays.stream(labels)
-                .distinct()
-                .collect(Collectors.groupingBy(
-                        label -> label.split("=")[0],
-                        LinkedHashMap::new,
-                        Collectors.mapping(label -> label.split("=")[1], Collectors.toList())));
+        Map<String, List<String>> labelMap = new LinkedHashMap<>();
+        for (String label : labels) {
+            LabelRequirement requirement = LabelRequirement.parse(label);
+            if (labelMap.putIfAbsent(requirement.key(), requirement.values()) != null) {
+                throw new IllegalArgumentException("Duplicate label key '" + requirement.key() + "'");
+            }
+        }
+        return labelMap;
     }
 
     private List<InformerContext> getInformerContextList() {

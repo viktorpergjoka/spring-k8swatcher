@@ -6,15 +6,16 @@
 * Fix #39: Support several values for one label ("or")
   * `application.yml`: a label in `nsLabels` / `resLabels` can have a list of values. A resource (or namespace) matches
     if the label has one of them. A single value works as before
-  * Annotation: repeat the key, for example `resLabels = {"app=foo", "app=bar"}`
+  * Annotation: use the Kubernetes `in` syntax, for example `resLabels = {"app in (foo,bar)"}`
   * Different labels still mean "and". See the README section "Several values for one label"
 
 #### _**Note**_: Breaking changes
 * `InformerConfiguration.nsLabels` and `InformerConfiguration.resLabels` are now `Map<String, List<String>>` instead of
   `Map<String, String>`. This only affects code that creates or reads an `InformerConfiguration` directly.
   `application.yml` and annotation configuration keep working without changes
-* The same label key several times in `@Informer(nsLabels = ...)` / `@Informer(resLabels = ...)` no longer fails at
-  startup. The values are combined with "or"
+* Labels in `@Informer(nsLabels = ...)` / `@Informer(resLabels = ...)` are checked more strictly at startup. A label
+  has to be `key=value` or `key in (value1,value2)`. Labels like `"app=foo,bar"` were accepted before and now fail.
+  Use `"app in (foo,bar)"`
 
 ### 2.0.0
 

@@ -30,8 +30,16 @@ public @interface Informer {
 
     String[] nsNames() default {};
 
+    /**
+     * Labels a namespace must have, written like Kubernetes label selectors: {@code "key=value"} or
+     * {@code "key in (value1,value2)"}. A namespace has to match all of them. Ignored if {@link #nsNames()} is set.
+     */
     String[] nsLabels() default {};
 
+    /**
+     * Labels a resource must have, written like Kubernetes label selectors: {@code "key=value"} or
+     * {@code "key in (value1,value2)"}. A resource has to match all of them.
+     */
     String[] resLabels() default {};
 
     long resyncPeriod() default 1000L;

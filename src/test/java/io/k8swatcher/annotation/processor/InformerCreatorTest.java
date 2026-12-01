@@ -253,16 +253,16 @@ class InformerCreatorTest {
 
     @Informer(
             nsNames = {"test-ns"},
-            resLabels = {"app=foo", "app=bar", "tier=backend"})
-    static class TestBeanWithRepeatedLabelKey {
+            resLabels = {"app in (foo,bar)", "tier=backend"})
+    static class TestBeanWithInLabel {
         @Watch(event = EventType.ADD, resource = Pod.class)
         public void onPod(Pod pod) {}
     }
 
     @Test
-    void createInformers_combinesRepeatedAnnotationLabelKeysWithOr() {
+    void createInformers_usesInSelector_whenAnnotationLabelUsesIn() {
         when(ctx.getBeansWithAnnotation(Informer.class))
-                .thenReturn(Collections.singletonMap("testBean", new TestBeanWithRepeatedLabelKey()));
+                .thenReturn(Collections.singletonMap("testBean", new TestBeanWithInLabel()));
         when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", new InformerConfiguration()));
         when(kubeClientFactory.getClient("default")).thenReturn(client);
 
