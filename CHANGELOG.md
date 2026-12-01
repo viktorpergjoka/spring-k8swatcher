@@ -1,5 +1,25 @@
 ## CHANGELOG
 
+### 2.0.0
+
+* Fix #35: Dependency update
+
+#### Dependency Upgrade
+* Spring Boot upgrade from 3.5.11 to 4.2.0 (Spring Framework 7, Jackson 3, JUnit 6)
+* fabric8 kubernetes-client upgrade from 7.7.0 to 8.0.0 (Jackson 3, Vert.x 5 as default HTTP client)
+* Gradle upgrade from 8.10 to 9.9.3
+* Spotless plugin upgrade from 7.2.1 to 8.9.0
+
+#### _**Note**_: Breaking changes
+* Requires Spring Boot 4.x. Spring Boot 3.x users should stay on 1.0.x. On Spring Boot 3 the application fails at
+  startup with `NoClassDefFoundError` (Jackson/Netty version conflicts). See the README Prerequisites section
+* Jackson 3: Custom Resource spec/status classes should be plain POJOs. If they implement `KubernetesResource` and use
+  `@JsonDeserialize`, it must be imported from `tools.jackson.databind.annotation` instead of
+  `com.fasterxml.jackson.databind.annotation`. See the README Custom Resource Definitions section
+* fabric8 8.0.0 defaults to the Vert.x 5 HttpClient (`kubernetes-httpclient-vertx-5`). If you exclude the default
+  HttpClient to use another one, change the exclusion from `kubernetes-httpclient-vertx` to `kubernetes-httpclient-vertx-5`.
+  See the [fabric8 migration guide](https://github.com/fabric8io/kubernetes-client/blob/main/doc/MIGRATION-v8.md)
+
 ### 1.0.9 
 
 * Fix #33: Dependency update
