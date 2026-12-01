@@ -5,52 +5,69 @@ Spring-K8sWatcher
 
 ![Fabric8](https://img.shields.io/badge/Fabric8-8.0.0-blue?logo=kubernetes)
 
-Spring-K8sWatcher is a lightweight Spring Boot library for watching Kubernetes resource events. It wraps the Fabric8 Kubernetes Client Informer API behind simple annotations — no boilerplate needed.
+Spring-K8sWatcher is a small Spring Boot library for reacting to Kubernetes resource events.
+Annotate a class with `@Informer` and its methods with `@Watch`, and they are called whenever a resource is
+added, updated or deleted. This works for built-in resources and for your own custom resources (CRDs).
 
-Watch any Kubernetes resource for changes (ADD, UPDATE, DELETE) including Custom Resource Definitions. Build Kubernetes Controllers and Operators with just `@Informer` and `@Watch`.
+It is built on the [Fabric8 Kubernetes Client](https://github.com/fabric8io/kubernetes-client) informer API,
+so you can write Kubernetes controllers and operators without the boilerplate.
 
 
 ## Contents
 
-- [Prerequisites](#prerequisites)
+- [Requirements](#requirements)
+- [Installation](#installation)
 - [Quick Start](#quick-start)
+- [Watch methods](#watch-methods)
 - [Configuration](#configuration)
-  - [Configure via annotation values](#configure-via-annotation-values)
-  - [Configuring via application.yml](#configuring-via-applicationyml)
-  - [Configuring the Kubernetes Client](#configuring-the-kubernetes-client)
+  - [In the annotation](#in-the-annotation)
+  - [In application.yml](#in-applicationyml)
+  - [Rules](#rules)
+- [Using your own Kubernetes client](#using-your-own-kubernetes-client)
 - [Custom Resource Definitions (CRD)](#custom-resource-definitions-crd)
 - [Permissions](#permissions)
+- [Examples](#examples)
 
 
-
-## Prerequisites
+## Requirements
 
 | spring-k8swatcher | Spring Boot | Fabric8 Kubernetes Client | Java |
 |-------------------|-------------|---------------------------|------|
 | 2.x               | 4.x         | 8.x                       | 17+  |
 | 1.0.x             | 3.x         | 7.x                       | 17+  |
 
-> **Spring Boot 3.x:** use spring-k8swatcher 1.0.x. Version 2.x depends on fabric8 8, which needs
-> Jackson 3 (`jackson-annotations` ≥ 2.20) and Netty 4.2, but Spring Boot 3's dependency management
-> pins older versions. The application then fails at startup with errors like
+> **Still on Spring Boot 3?** Use spring-k8swatcher 1.0.x. Version 2.x fails at startup on Spring Boot 3 with
 > `NoClassDefFoundError: com/fasterxml/jackson/annotation/JsonSerializeAs` or
-> `NoClassDefFoundError: io/netty/channel/MultiThreadIoEventLoopGroup`.
->
-> If you must use 2.x on Spring Boot 3 (not officially supported), you can override the managed versions:
->
-> ```groovy
-> ext['jackson-bom.version'] = '2.22.0'
-> ext['netty.version'] = '4.2.18.Final'
-> ```
-> This also upgrades your application's own Jackson 2 libraries.
+> `NoClassDefFoundError: io/netty/channel/MultiThreadIoEventLoopGroup`, because Fabric8 8 needs newer Jackson
+> and Netty versions than Spring Boot 3 provides.
 
-Add dependency:
+<details>
+<summary>Using 2.x on Spring Boot 3 anyway (not officially supported)</summary>
 
-You don't need a web context like spring-boot-starter-web. spring-boot-starter is sufficient.
+Override the versions that Spring Boot 3 manages:
+
+```groovy
+ext['jackson-bom.version'] = '2.22.0'
+ext['netty.version'] = '4.2.18.Final'
+```
+
+This also upgrades the Jackson 2 libraries of your own application.
+
+</details>
+
+
+## Installation
+
+Gradle:
+
+```groovy
+implementation 'org.springframework.boot:spring-boot-starter'
+implementation 'io.k8swatcher:spring-k8swatcher:2.0.0'
+```
 
 Maven:
 
-```
+```xml
 <dependency>
   <groupId>org.springframework.boot</groupId>
   <artifactId>spring-boot-starter</artifactId>
@@ -61,50 +78,47 @@ Maven:
   <artifactId>spring-k8swatcher</artifactId>
   <version>2.0.0</version>
 </dependency>
-
 ```
+
+You don't need a web server. `spring-boot-starter` is enough, `spring-boot-starter-web` is not required.
+
+<details>
+<summary>Using a different Fabric8 Kubernetes Client version</summary>
+
+The Fabric8 Kubernetes Client is included. To use your own version, exclude the included one and add yours.
 
 Gradle:
 
+```groovy
+implementation('io.k8swatcher:spring-k8swatcher:2.0.0') {
+    exclude group: 'io.fabric8', module: 'kubernetes-client'
+}
 ```
-implementation 'org.springframework.boot:spring-boot-starter'
-implementation 'io.k8swatcher:spring-k8swatcher:2.0.0'
-
-```
-
-k8swatcher is already shipped with a fabric8 kubernetes client dependency. If you want to provide your own you have to exclude it:
 
 Maven:
 
-```
+```xml
 <dependency>
   <groupId>io.k8swatcher</groupId>
   <artifactId>spring-k8swatcher</artifactId>
   <version>2.0.0</version>
   <exclusions>
-     <exclusion>
-         <groupId>io.fabric8</groupId>
-         <artifactId>kubernetes-client</artifactId>
+    <exclusion>
+      <groupId>io.fabric8</groupId>
+      <artifactId>kubernetes-client</artifactId>
     </exclusion>
   </exclusions>
 </dependency>
 ```
 
+</details>
 
-Gradle:
-
-```
-implementation ('io.k8swatcher:spring-k8swatcher:2.0.0'){
-    exclude group: 'io.fabric8', module: 'kubernetes-client'
-}
-
-```
-
-<br>
 
 ## Quick Start
 
-```
+**1. Add `@EnableInformer` to your application:**
+
+```java
 @SpringBootApplication
 @EnableInformer
 public class WatchApplication {
@@ -115,283 +129,274 @@ public class WatchApplication {
 }
 ```
 
-```
+**2. Write a class with `@Informer` and add one `@Watch` method per event:**
+
+```java
+import io.fabric8.kubernetes.api.model.ConfigMap;
+import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.Service;
+import io.k8swatcher.annotation.EventType;
+import io.k8swatcher.annotation.Informer;
+import io.k8swatcher.annotation.Watch;
 
 @Informer
 public class MyInformer {
 
     @Watch(event = EventType.ADD, resource = Pod.class)
-    public void podAdded(Pod pod){
-       //do your logic here
+    public void podAdded(Pod pod) {
+        // your logic
     }
 
     @Watch(event = EventType.UPDATE, resource = ConfigMap.class)
-    public void cmUpdated(ConfigMap oldCm, ConfigMap newCm){
-      //do your logic here
+    public void configMapUpdated(ConfigMap oldConfigMap, ConfigMap newConfigMap) {
+        // your logic
     }
 
     @Watch(event = EventType.DELETE, resource = Service.class)
-    public void serviceDeleted(Service service){
-      //do your logic here    
+    public void serviceDeleted(Service service) {
+        // your logic
     }
 }
-
 ```
-This a valid example although it is not recommended because this Informer will watch in ALL namespaces for every Pod, every ConfigMap and every Service resources. It needs a user with all the permissions to watch on any namespace for any resource.
-<br><br>
 
-The name of the method is not important, whereas the parameter definitions are important.
-The Parameter signature must be the following:
-* Add: (Resource resource)
-* Update: (Resource oldResource, Resource newResource)
-* Delete: (Resource resource, (Optionally) boolean deletedFinalStateUnknown)
+That's it. The informers start when the application is ready and run until it shuts down.
 
-Examples:
+An `@Informer` class is a normal Spring bean, so you can inject other beans into it.
+
+> **Note:** Without any configuration, an informer watches **all namespaces**. This needs cluster-wide
+> permissions and is usually more than you want. See [Configuration](#configuration) to limit it.
+
+
+## Watch methods
+
+The method name does not matter. The parameters do:
+
+| Event    | Parameters                                                             | Called when                                                                                  |
+|----------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
+| `ADD`    | `(Pod pod)`                                                            | A resource is created. Also called once for every resource that already exists at startup.   |
+| `UPDATE` | `(Pod oldPod, Pod newPod)`                                             | A resource changes. Also called on every resync (see below).                                 |
+| `DELETE` | `(Pod pod)` or<br>`(Pod pod, boolean deletedFinalStateUnknown)`         | A resource is deleted.                                                                       |
+
+- The parameter type must match the `resource` of the `@Watch` annotation (`Pod` is just the example here).
+- The methods must be `public`.
+- `deletedFinalStateUnknown` is `true` if the delete event itself was missed. The passed resource is then the
+  last known state and may be outdated.
+- If the parameters are wrong, the application fails at startup with a message that tells you what to fix.
+
+**UPDATE is also called on every resync.** Every `resyncPeriod` (by default every second) your `UPDATE` methods
+are called for each watched resource, even if nothing changed. To react only to real changes, compare the
+resource versions:
+
+```java
+@Watch(event = EventType.UPDATE, resource = Pod.class)
+public void podUpdated(Pod oldPod, Pod newPod) {
+    if (oldPod.getMetadata().getResourceVersion().equals(newPod.getMetadata().getResourceVersion())) {
+        return; // resync, nothing changed
+    }
+    // your logic
+}
 ```
- @Watch(event = EventType.ADD, resource = Pod.class)
- public void myMethod(Pod pod){}
 
-
- @Watch(event = EventType.UPDATE, resource = RoleBinding.class)
- public void rolebindingUpdated(RoleBinding oldBinding, RoleBinding newBinding){}
-
-
- @Watch(event = EventType.DELETE, resource = Pod.class)
- public void deletePod(Pod pod){}
-
-
- @Watch(event = EventType.DELETE, resource = Pod.class)
- public void podDeleted(Pod deletedPod, boolean deletedFinalStateUnknown){}
-```
 
 ## Configuration
 
-There are 2 ways to configure the informers:
-- in the annotation values
-- via application.yml
+You can limit what an informer watches. These options exist:
 
-The order will be the following:
-* application.yml
-* Annotation value
-* Default value
+| Option         | Description                                                                              | Default                |
+|----------------|------------------------------------------------------------------------------------------|------------------------|
+| `nsNames`      | Watch only the namespaces with these names.                                              | all namespaces         |
+| `nsLabels`     | Watch only the namespaces that have all of these labels. Ignored if `nsNames` is set.    | all namespaces         |
+| `resLabels`    | Watch only the resources that have all of these labels.                                  | all resources          |
+| `resyncPeriod` | How often `UPDATE` methods are called again for all watched resources, in milliseconds. Values below 1000 are raised to 1000. | `1000` |
+| `clientName`   | Bean name of the `KubernetesClient` to use. See [Using your own Kubernetes client](#using-your-own-kubernetes-client). | the default client |
 
-| Property     | Description                                                                                                                                                                                                                                         | Default value                         |
-|--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------|
-| name         | Name of the referenced configuration in the application.yml. See [Configuring via application.yml](#configuring-via-applicationyml)                                                                                                                 | "default"                             |
-| nsNames      | The name of the namespaces. If there is a namespace foo and foo2 it would be nsNames={"foo", "foo2"}. If nsNames are used, nsLabels will be ignored. See [Permissions](#Permissions)   section for details                                          | ""                                    |
-| nsLabels     | a comma separated list of key=value for defining the namespace labels. When used in application.yml and the key has "/"  it should be wrapped inside "[]" e.g. "[kubernetes.io/metadata.name]" . If no value is provided, "all" will be used.       | ""                                    |
-| resLabels    | a comma separated list of key=value for defining the resource labels. When used in application.yml and "/" is part of the label e.g. myApp/xy=z it should be wrapped inside "[]" e.g. "[myApp/xy]"   . If no value is provided, "all" will be used. | ""                                    |
-| resyncPeriod | The resync with the Kubernetes API Server for updating the informer cache. Minimum 1000. If < 1000, value will be set to 1000                                                                                                                       | 1000                                  |
-| clientName   | The name of the Kubernetes Client bean which should be used. Must be a of type io.fabric8.kubernetes.client.KubernetesClient                                                                                                                        | new KubernetesClientBuilder().build() |
-### Configure via annotation values:
+You can set them in the `@Informer` annotation or in `application.yml`.
 
-```
-@Informer(nsLabels = {"kubernetes.informer/k8swatcher=enabled"}, resLabels = {"app=foo"}, resyncPeriod = 2000)
+### In the annotation
+
+Labels are written as `"key=value"`.
+
+```java
+@Informer(nsNames = {"foo", "bar"}, resLabels = {"app=foo"}, resyncPeriod = 2000)
 public class MyInformer {
 
     @Watch(event = EventType.ADD, resource = Pod.class)
-    public void podAdded(Pod pod){
-       
-    }
-
-    @Watch(event = EventType.UPDATE, resource = ConfigMap.class)
-    public void cmUpdated(ConfigMap oldCm, ConfigMap newCm){
-        
-    }
-
-    @Watch(event = EventType.DELETE, resource = Service.class)
-    public void serviceDeleted(Service service){
-        
-    }
+    public void podAdded(Pod pod) { }
 }
-
 ```
-This will create an informer which watches for resources with the label app=foo in the namespaces with the label kubernetes.informer/k8swatcher=enabled
 
+This watches Pods with the label `app=foo` in the namespaces `foo` and `bar`.
 
-If you want to explicitly name the namespaces, you would use nsNames instead:
+To select the namespaces by label instead of by name, use `nsLabels`:
+
+```java
+@Informer(nsLabels = {"k8swatcher.io/watched=true"}, resLabels = {"app=foo"})
 ```
-@Informer(nsNames = {"foo", "bar"}, resLabels = {"app=foo"}, resyncPeriod = 2000)
-```
-This will watch for resources labeled with app=foo in the namespaces with name "foo" and "bar".
 
+This watches Pods with the label `app=foo` in all namespaces that have the label `k8swatcher.io/watched=true`.
 
+### In application.yml
 
-If *nsNames* are used, *nsLabels* will be ignored
+Give the informer a `name` and put the options under `k8swatcher.config.<name>`:
 
-
-### Configuring via application.yml
-
-The same can be configured in the application.yml:
-
-```
+```java
 @Informer(name = "myConfig")
 public class MyInformer {
 
     @Watch(event = EventType.ADD, resource = Pod.class)
-    public void podAdded(Pod pod){}
-
-    @Watch(event = EventType.UPDATE, resource = Pod.class)
-    public void podUpdated(Pod oldPod, Pod newPod){}
-
-    @Watch(event = EventType.DELETE, resource = Pod.class)
-    public void podDeleted(Pod pod, boolean deletedFinalStateUnknown){}
+    public void podAdded(Pod pod) { }
 }
 ```
 
-```
+```yaml
 k8swatcher:
-    config:
-      myConfig:
-        resyncPeriod: 1000
-        nsLabels:
-          "[kubernetes.informer/k8swatcher]": enabled
-        resLabels:
-          app: spike
-          foo: bar
-
+  config:
+    myConfig:
+      nsNames:
+        - foo
+        - bar
+      resLabels:
+        app: foo
+      resyncPeriod: 2000
 ```
 
-This will watch for all Pods with label app=spike **and** foo=bar in all namespaces which have the label kubernetes.informer/k8swatcher=enabled.
+This does the same as the first annotation example above. With `nsLabels` it looks like this:
 
-Note that you should write the label keys inside [] in yaml because '/' will be parsed in the application.yaml
-so something like
-
-```
-...
-        nsLabels:
-          kubernetes.io/metadata.name: foo
-...
-
-```
-won't work and you would need to define it like this:
-
-```
-...
-        nsLabels:
-          "[kubernetes.io/metadata.name]": foo
-...
-
-```
-
-If no name is defined, the default configs name is *default*
-
-```
-@Informer
-public class PodInformer {
-
-    @Watch(event = EventType.ADD, resource = Pod.class)
-    public void podAdded(Pod pod){
-    }
-}
-
-@Informer
-public class SecretInformer {
-
-    @Watch(event = EventType.ADD, resource = Secret.class)
-    public void secretAdded(Secret secret){
-    }
-}
-
-```
-
-```
+```yaml
 k8swatcher:
-    config:
-      default:
-        nsLabels:
-          "[k8swatcher.io/watched]": true
-        resLabels:
-          app: myApp
-
-
+  config:
+    myConfig:
+      nsLabels:
+        "[k8swatcher.io/watched]": true
+      resLabels:
+        app: foo
 ```
-This will create two Informers which will watch for Secrets and Pods with label app=myApp in the namespaces with the name label *k8swatcher.io/watched=true* 
 
-If you want to explicitly list the namespaces with their name:
-```
+If you don't set a `name`, the informer uses the config named `default`. So this configures **all** informers
+without a name at once:
+
+```yaml
 k8swatcher:
   config:
     default:
       nsNames:
         - foo
-        - foo2
 ```
-If nsNames is used, nsLabels will be ignored.
 
-## Configuring the Kubernetes client
+### Rules
 
-By default the default Kubernetes client will be created (see https://github.com/fabric8io/kubernetes-client?tab=readme-ov-file#creating-a-client)
+- **application.yml wins.** If an option is set in both places, the value from `application.yml` is used.
+  Options that are not set in `application.yml` are taken from the annotation.
+- **A `name` must exist in application.yml.** `@Informer(name = "myConfig")` without a
+  `k8swatcher.config.myConfig` entry fails at startup.
+- **`nsNames` wins over `nsLabels`.** If both are set, `nsLabels` is ignored.
+- **Several labels mean "and".** A resource (or namespace) must have all of them.
+- **Label keys with a `/` need `"[...]"` in application.yml.** Otherwise Spring Boot removes the `/` from the key:
 
-If you want to provide your own client you can define a Bean:
+  ```yaml
+  nsLabels:
+    kubernetes.io/metadata.name: foo        # does not work
+    "[kubernetes.io/metadata.name]": foo    # works
+  ```
 
-```
+- **Namespaces are looked up once, at startup.** With `nsLabels` (or without any namespace option), namespaces
+  that are created or labeled later are only watched after a restart.
+
+
+## Using your own Kubernetes client
+
+By default a client is created with `new KubernetesClientBuilder().build()`. It picks up your kubeconfig or the
+service account inside a cluster
+(see [Fabric8: creating a client](https://github.com/fabric8io/kubernetes-client?tab=readme-ov-file#creating-a-client)).
+
+To use your own client, define it as a bean:
+
+```java
 @Bean("myClient")
-public KubernetesClient myKubernetesClient(){
-    return ....
+public KubernetesClient myKubernetesClient() {
+    return new KubernetesClientBuilder().withConfig(...).build();
 }
 ```
-You would then reference to your client via annotation value or application.yml:
-```
+
+Then reference the bean name in the annotation:
+
+```java
 @Informer(clientName = "myClient")
 ```
 
-```
-k8swatcher:
-    config:
-      default:
-        clientName: myClient
-        ....
+or in `application.yml`:
 
+```yaml
+k8swatcher:
+  config:
+    default:
+      clientName: myClient
 ```
+
+If you name the bean `default`, it replaces the default client and you don't need to set `clientName` at all.
+
 
 ## Custom Resource Definitions (CRD)
 
-As an example we take the example from the official Kubernetes Docs https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/
+Custom resources work like any other resource. You only need a Java class for them.
 
-The Java classes would be the following:
+For the `CronTab` example from the
+[Kubernetes docs](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/)
+the classes look like this:
 
-```
+```java
 @Group("stable.example.com")
 @Version("v1")
 public class CronTab extends CustomResource<CronTabSpec, CronTabStatus> implements Namespaced { }
-
 
 public class CronTabSpec {
 
     private String cronSpec;
     private String image;
     private int replicas;
-    
-    //getters and setters
 
+    // getters and setters
 }
 
 public class CronTabStatus {
 
     private String labelSelector;
     private int replicas;
-    
-    //getters and setters
+
+    // getters and setters
 }
-
 ```
 
-Its then used like any other Kubernetes resource:
+The spec and status classes are plain Java classes. They don't need to implement `KubernetesResource` and
+don't need `@JsonDeserialize`.
 
+Then watch it:
+
+```java
+@Watch(event = EventType.ADD, resource = CronTab.class)
+public void cronTabAdded(CronTab cronTab) {
+    String cronSpec = cronTab.getSpec().getCronSpec();
+}
 ```
-    @Watch(event = EventType.ADD, resource = CronTab.class)
-    public void cronTabAdded(CronTab cronTab){
-        String cronSpec = cronTab.getSpec().getCronSpec();
-    }
-
-```
-
 
 
 ## Permissions
 
-Depending on which resources you want to watch you have to consider the following:
-* You need ["get", "list", "watch"] verbs on that resource. A Pod cannot be watched if you don't have permissions for it. <br><br>
-* if you use nsLabels e.g. you want to watch for resources in all namespaces that has the labels nsLabels = {"watcher=true"}  that user needs the permission to list all namespaces (like kubectl get ns). This implies that a ClusterRole is associated with that user. So this only works if the user has the appropriate permissions. If you have a user with limited access, for example when you run it within a container inside the cluster (which is recommended) with a service account associated and the service account can not list all namespaces, because it should only operate on his own namespace, you should use nsNames and list the namespace names explicitly.
+The Kubernetes user (or service account) of your application needs:
 
+- **`get`, `list` and `watch`** on every resource type you watch, in every namespace you watch.
+- **`list` on namespaces for the whole cluster** (a `ClusterRole`), unless you use `nsNames`. The library has to
+  list the namespaces to find the ones matching `nsLabels`, or to find all namespaces if nothing is configured.
+
+If your application runs inside the cluster with a service account that may only access its own namespace,
+use `nsNames`. Then no cluster-wide permission is needed.
+
+
+## Examples
+
+Two example projects are in the [example](example) folder:
+
+- [PodInformerExample](example/PodInformerExample) – sends a message to a webhook when a Pod is added, running or completed.
+- [k8s-mcp-server](example/k8s-mcp-server) – an MCP server that gives an AI assistant a live view of the Pods in a cluster.
+
+Both examples still use spring-k8swatcher 1.0.x with Spring Boot 3.
