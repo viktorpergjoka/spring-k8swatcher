@@ -1,5 +1,21 @@
 ## CHANGELOG
 
+### 2.1.0
+
+#### Enhancement
+* Fix #39: Support several values for one label ("or")
+  * `application.yml`: a label in `nsLabels` / `resLabels` can have a list of values. A resource (or namespace) matches
+    if the label has one of them. A single value works as before
+  * Annotation: repeat the key, for example `resLabels = {"app=foo", "app=bar"}`
+  * Different labels still mean "and". See the README section "Several values for one label"
+
+#### _**Note**_: Breaking changes
+* `InformerConfiguration.nsLabels` and `InformerConfiguration.resLabels` are now `Map<String, List<String>>` instead of
+  `Map<String, String>`. This only affects code that creates or reads an `InformerConfiguration` directly.
+  `application.yml` and annotation configuration keep working without changes
+* The same label key several times in `@Informer(nsLabels = ...)` / `@Informer(resLabels = ...)` no longer fails at
+  startup. The values are combined with "or"
+
 ### 2.0.0
 
 * Fix #35: Dependency update

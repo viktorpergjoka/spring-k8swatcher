@@ -190,20 +190,17 @@ public class AnnotationValidator {
         validateLabel.accept(nsLabels);
         validateLabel.accept(resLabels);
 
-        checkForDuplicateKey(nsNames, beanClass);
-        checkForDuplicateKey(nsLabels, beanClass);
-        checkForDuplicateKey(resLabels, beanClass);
+        // The same label key may be used several times: the values are then combined with "or".
+        checkForDuplicateNsNames(nsNames, beanClass);
     }
 
-    private void checkForDuplicateKey(String[] labelValues, Class<?> beanClass) {
-        List<String> keys =
-                Arrays.stream(labelValues).map(value -> value.split("=")[0]).toList();
-        Set<String> keySet = new HashSet<>(keys);
-        if (keySet.size() < keys.size()) {
-            throw new IllegalArgumentException("Duplicate key found in "
+    private void checkForDuplicateNsNames(String[] nsNames, Class<?> beanClass) {
+        List<String> names = Arrays.asList(nsNames);
+        if (new HashSet<>(names).size() < names.size()) {
+            throw new IllegalArgumentException("Duplicate namespace name found in "
                     + beanClass.getName()
-                    + ". You cannot define the same key. You defined the following keys: "
-                    + keys.stream().sorted().toList());
+                    + ". You cannot define the same namespace twice. You defined the following namespaces: "
+                    + names.stream().sorted().toList());
         }
     }
 }

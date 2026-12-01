@@ -37,6 +37,7 @@ import io.k8swatcher.annotation.cfg.InformerConfiguration;
 import io.k8swatcher.annotation.cfg.InformerConfigurationProperty;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -118,7 +119,7 @@ class InformerCreatorTest {
                 .thenReturn(Collections.singletonMap("testBean", new TestBean()));
 
         InformerConfiguration defaultCfg = new InformerConfiguration(
-                Map.of("env", "prod"), Collections.emptyMap(), 1500L, "", Collections.emptySet());
+                Map.of("env", List.of("prod")), Collections.emptyMap(), 1500L, "", Collections.emptySet());
         when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", defaultCfg));
 
         when(kubeClientFactory.getClient("default")).thenReturn(client);
@@ -196,8 +197,8 @@ class InformerCreatorTest {
         when(ctx.getBeansWithAnnotation(Informer.class))
                 .thenReturn(Collections.singletonMap("testBean", new TestBean()));
 
-        InformerConfiguration defaultCfg =
-                new InformerConfiguration(Collections.emptyMap(), Map.of("app", "myapp"), 1500L, "", Set.of("ns-a"));
+        InformerConfiguration defaultCfg = new InformerConfiguration(
+                Collections.emptyMap(), Map.of("app", List.of("myapp")), 1500L, "", Set.of("ns-a"));
         when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", defaultCfg));
 
         when(kubeClientFactory.getClient("default")).thenReturn(client);
@@ -216,6 +217,71 @@ class InformerCreatorTest {
 
         verify(nsOp).withLabels(Map.of("app", "myapp"));
         verify(filteredOp).runnableInformer(1500L);
+    }
+
+    @Test
+    void createInformers_usesInSelector_whenResourceLabelHasSeveralValues() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBean()));
+
+        Map<String, List<String>> resLabels = new LinkedHashMap<>();
+        resLabels.put("app", List.of("myapp"));
+        resLabels.put("mylabel", List.of("123", "345", "678"));
+        InformerConfiguration defaultCfg =
+                new InformerConfiguration(Collections.emptyMap(), resLabels, 1500L, "", Set.of("ns-a"));
+        when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", defaultCfg));
+
+        when(kubeClientFactory.getClient("default")).thenReturn(client);
+
+        when(client.resources(Namespace.class)).thenReturn(nsOp);
+        when(nsOp.inNamespace("ns-a")).thenReturn(nsOp);
+
+        FilterWatchListDeletable equalityFilteredOp = mock(FilterWatchListDeletable.class);
+        FilterWatchListDeletable inFilteredOp = mock(FilterWatchListDeletable.class);
+        when(nsOp.withLabels(Map.of("app", "myapp"))).thenReturn(equalityFilteredOp);
+        when(equalityFilteredOp.withLabelIn("mylabel", "123", "345", "678")).thenReturn(inFilteredOp);
+        when(inFilteredOp.runnableInformer(1500L)).thenReturn(informer);
+        when(informer.addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(1500L)))
+                .thenReturn(informer);
+
+        var result = informerCreator.createInformers();
+        assertEquals(1, result.size());
+
+        verify(equalityFilteredOp).withLabelIn("mylabel", "123", "345", "678");
+        verify(inFilteredOp).runnableInformer(1500L);
+    }
+
+    @Informer(
+            nsNames = {"test-ns"},
+            resLabels = {"app=foo", "app=bar", "tier=backend"})
+    static class TestBeanWithRepeatedLabelKey {
+        @Watch(event = EventType.ADD, resource = Pod.class)
+        public void onPod(Pod pod) {}
+    }
+
+    @Test
+    void createInformers_combinesRepeatedAnnotationLabelKeysWithOr() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBeanWithRepeatedLabelKey()));
+        when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", new InformerConfiguration()));
+        when(kubeClientFactory.getClient("default")).thenReturn(client);
+
+        MixedOperation podOp = mock(MixedOperation.class);
+        when(client.resources(Pod.class)).thenReturn(podOp);
+        when(podOp.inNamespace("test-ns")).thenReturn(podOp);
+
+        FilterWatchListDeletable equalityFilteredOp = mock(FilterWatchListDeletable.class);
+        FilterWatchListDeletable inFilteredOp = mock(FilterWatchListDeletable.class);
+        when(podOp.withLabels(Map.of("tier", "backend"))).thenReturn(equalityFilteredOp);
+        when(equalityFilteredOp.withLabelIn("app", "foo", "bar")).thenReturn(inFilteredOp);
+        when(inFilteredOp.runnableInformer(1000L)).thenReturn(informer);
+        when(informer.addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(1000L)))
+                .thenReturn(informer);
+
+        var result = informerCreator.createInformers();
+        assertEquals(1, result.size());
+
+        verify(equalityFilteredOp).withLabelIn("app", "foo", "bar");
     }
 
     @Test

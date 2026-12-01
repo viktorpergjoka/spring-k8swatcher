@@ -17,9 +17,11 @@ package io.k8swatcher.annotation.processor;
 
 import io.fabric8.kubernetes.api.model.KubernetesResource;
 import io.fabric8.kubernetes.api.model.Namespace;
+import io.fabric8.kubernetes.api.model.NamespaceList;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.FilterWatchListDeletable;
 import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
+import io.fabric8.kubernetes.client.dsl.Resource;
 import io.fabric8.kubernetes.client.informers.SharedIndexInformer;
 import io.k8swatcher.annotation.Informer;
 import io.k8swatcher.annotation.Watch;
@@ -61,7 +63,7 @@ public class InformerCreator {
             InformerConfiguration informerConfiguration = context.getCfg();
             KubernetesClient client = context.getClient();
             Set<String> namespaces = getNamespaces(client, informerConfiguration);
-            Map<String, String> resLabels = informerConfiguration.getResLabels();
+            Map<String, List<String>> resLabels = informerConfiguration.getResLabels();
 
             watchMethods.keySet().forEach(resource -> {
                 List<SharedIndexInformer> informers = namespaces.stream()
@@ -85,7 +87,7 @@ public class InformerCreator {
     }
 
     private Set<String> getNamespaces(KubernetesClient client, InformerConfiguration informerConfiguration) {
-        Map<String, String> nsLabels = informerConfiguration.getNsLabels();
+        Map<String, List<String>> nsLabels = informerConfiguration.getNsLabels();
         Set<String> nsNames = informerConfiguration.getNsNames();
         if (!nsNames.isEmpty()) {
             return nsNames;
@@ -99,19 +101,57 @@ public class InformerCreator {
                     .map(namespaceToStringName)
                     .collect(Collectors.toSet());
         }
-        return client.namespaces().withLabels(nsLabels).list().getItems().stream()
+        FilterWatchListDeletable<Namespace, NamespaceList, Resource<Namespace>> filteredNamespaces =
+                filterByLabels(client.namespaces(), nsLabels);
+        return filteredNamespaces.list().getItems().stream()
                 .map(namespaceToStringName)
                 .collect(Collectors.toSet());
     }
 
     private SharedIndexInformer createSharedIndexInformer(
-            NonNamespaceOperation nsOperation, Map<String, String> resLabels, long resyncPeriod) {
+            NonNamespaceOperation nsOperation, Map<String, List<String>> resLabels, long resyncPeriod) {
         log.debug("resLabels={}", resLabels);
         if (resLabels.isEmpty()) {
             return nsOperation.runnableInformer(resyncPeriod);
         }
 
-        return ((FilterWatchListDeletable) nsOperation.withLabels(resLabels)).runnableInformer(resyncPeriod);
+        return filterByLabels(nsOperation, resLabels).runnableInformer(resyncPeriod);
+    }
+
+    /**
+     * A label with one value is matched with "key=value". A label with several values is matched with
+     * "key in (value1,value2)", so any of the values is accepted. All labels have to match.
+     */
+    private FilterWatchListDeletable filterByLabels(
+            FilterWatchListDeletable operation, Map<String, List<String>> labels) {
+        Map<String, String> singleValueLabels = new LinkedHashMap<>();
+        Map<String, List<String>> multiValueLabels = new LinkedHashMap<>();
+        labels.forEach((key, values) -> {
+            if (values.size() > 1) {
+                multiValueLabels.put(key, values);
+            } else {
+                singleValueLabels.put(key, values.isEmpty() ? "" : values.get(0));
+            }
+        });
+
+        FilterWatchListDeletable filtered = operation;
+        if (!singleValueLabels.isEmpty()) {
+            filtered = (FilterWatchListDeletable) filtered.withLabels(singleValueLabels);
+        }
+        for (Map.Entry<String, List<String>> label : multiValueLabels.entrySet()) {
+            filtered = (FilterWatchListDeletable)
+                    filtered.withLabelIn(label.getKey(), label.getValue().toArray(String[]::new));
+        }
+        return filtered;
+    }
+
+    private Map<String, List<String>> toLabelMap(String[] labels) {
+        return Arrays.stream(labels)
+                .distinct()
+                .collect(Collectors.groupingBy(
+                        label -> label.split("=")[0],
+                        LinkedHashMap::new,
+                        Collectors.mapping(label -> label.split("=")[1], Collectors.toList())));
     }
 
     private List<InformerContext> getInformerContextList() {
@@ -137,15 +177,13 @@ public class InformerCreator {
             clientName = informer.clientName();
         }
 
-        Map<String, String> nsLabels = informerConfiguration.getNsLabels();
+        Map<String, List<String>> nsLabels = informerConfiguration.getNsLabels();
         if (nsLabels.isEmpty()) {
-            nsLabels = Arrays.stream(informer.nsLabels())
-                    .collect(Collectors.toMap(item -> item.split("=")[0], item -> item.split("=")[1]));
+            nsLabels = toLabelMap(informer.nsLabels());
         }
-        Map<String, String> resLabels = informerConfiguration.getResLabels();
+        Map<String, List<String>> resLabels = informerConfiguration.getResLabels();
         if (resLabels.isEmpty()) {
-            resLabels = Arrays.stream(informer.resLabels())
-                    .collect(Collectors.toMap(item -> item.split("=")[0], item -> item.split("=")[1]));
+            resLabels = toLabelMap(informer.resLabels());
         }
         Long resyncPeriod = informerConfiguration.getResyncPeriod();
         if (resyncPeriod == null) {

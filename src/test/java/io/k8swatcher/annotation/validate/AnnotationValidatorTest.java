@@ -86,12 +86,12 @@ public class AnnotationValidatorTest {
     }
 
     @Test
-    public void testDuplicateLabel() {
+    public void testSeveralValuesForOneLabelAreAllowed() {
         Mockito.when(ctx.getBeansWithAnnotation(Informer.class))
-                .thenReturn(Map.of("duplicateNsLabelTestBean", this.informerBeanMap.get("duplicateNsLabelTestBean")));
+                .thenReturn(Map.of("multiValueLabelTestBean", this.informerBeanMap.get("multiValueLabelTestBean")));
         validator.init();
 
-        assertThrows(IllegalArgumentException.class, () -> validator.validateInformerAnnotations());
+        assertDoesNotThrow(() -> validator.validateInformerAnnotations());
     }
 
     @Test
