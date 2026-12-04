@@ -22,6 +22,7 @@ so you can write Kubernetes controllers and operators without the boilerplate.
 - [Configuration](#configuration)
   - [In the annotation](#in-the-annotation)
   - [In application.yml](#in-applicationyml)
+  - [Several values for one label](#several-values-for-one-label)
   - [Rules](#rules)
 - [Using your own Kubernetes client](#using-your-own-kubernetes-client)
 - [Custom Resource Definitions (CRD)](#custom-resource-definitions-crd)
@@ -62,7 +63,7 @@ Gradle:
 
 ```groovy
 implementation 'org.springframework.boot:spring-boot-starter'
-implementation 'io.k8swatcher:spring-k8swatcher:2.0.0'
+implementation 'io.k8swatcher:spring-k8swatcher:2.1.0'
 ```
 
 Maven:
@@ -76,7 +77,7 @@ Maven:
 <dependency>
   <groupId>io.k8swatcher</groupId>
   <artifactId>spring-k8swatcher</artifactId>
-  <version>2.0.0</version>
+  <version>2.1.0</version>
 </dependency>
 ```
 
@@ -90,7 +91,7 @@ The Fabric8 Kubernetes Client is included. To use your own version, exclude the 
 Gradle:
 
 ```groovy
-implementation('io.k8swatcher:spring-k8swatcher:2.0.0') {
+implementation('io.k8swatcher:spring-k8swatcher:2.1.0') {
     exclude group: 'io.fabric8', module: 'kubernetes-client'
 }
 ```
@@ -101,7 +102,7 @@ Maven:
 <dependency>
   <groupId>io.k8swatcher</groupId>
   <artifactId>spring-k8swatcher</artifactId>
-  <version>2.0.0</version>
+  <version>2.1.0</version>
   <exclusions>
     <exclusion>
       <groupId>io.fabric8</groupId>
@@ -214,7 +215,8 @@ You can set them in the `@Informer` annotation or in `application.yml`.
 
 ### In the annotation
 
-Labels are written as `"key=value"`.
+Labels are written like Kubernetes label selectors: `"key=value"`, or `"key in (value1,value2)"` for
+[several values](#several-values-for-one-label).
 
 ```java
 @Informer(nsNames = {"foo", "bar"}, resLabels = {"app=foo"}, resyncPeriod = 2000)
@@ -283,6 +285,63 @@ k8swatcher:
         - foo
 ```
 
+### Several values for one label
+
+To watch resources where a label has **one of** several values, give the label a list of values:
+
+```yaml
+k8swatcher:
+  config:
+    myConfig:
+      resLabels:
+        app:
+          - foo
+          - bar
+          - baz
+```
+
+This watches resources with the label `app=foo`, `app=bar` **or** `app=baz`. It is the same as the Kubernetes
+label selector `app in (foo,bar,baz)`. The short form `app: foo,bar,baz` does the same.
+
+In the annotation, use the Kubernetes `in` syntax:
+
+```java
+@Informer(resLabels = {"app in (foo,bar,baz)"})
+```
+
+Do not write the key several times instead. The application fails at startup:
+
+```yaml
+resLabels:
+  app: foo
+  app: bar    # does not work: duplicate key
+```
+
+```java
+@Informer(resLabels = {"app=foo", "app=bar"})    // does not work: duplicate key
+```
+
+Different labels still mean "and":
+
+```yaml
+resLabels:
+  app:
+    - foo
+    - bar
+  tier: backend
+```
+
+```java
+@Informer(resLabels = {"app in (foo,bar)", "tier=backend"})
+```
+
+Both watch resources that have `app=foo` or `app=bar`, **and** also `tier=backend`.
+
+"Or" between different labels (`app=foo` or `tier=backend`) is not possible. Other selector operators
+(`notin`, `!=`, `!key`) are not supported.
+
+The same works for `nsLabels`.
+
 ### Rules
 
 - **application.yml wins.** If an option is set in both places, the value from `application.yml` is used.
@@ -291,6 +350,7 @@ k8swatcher:
   `k8swatcher.config.myConfig` entry fails at startup.
 - **`nsNames` wins over `nsLabels`.** If both are set, `nsLabels` is ignored.
 - **Several labels mean "and".** A resource (or namespace) must have all of them.
+- **Several values for one label mean "or".** See [Several values for one label](#several-values-for-one-label).
 - **Label keys with a `/` need `"[...]"` in application.yml.** Otherwise Spring Boot removes the `/` from the key:
 
   ```yaml

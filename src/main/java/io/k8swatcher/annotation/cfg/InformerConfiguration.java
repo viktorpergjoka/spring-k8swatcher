@@ -25,8 +25,16 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class InformerConfiguration {
 
-    private Map<String, String> nsLabels = new HashMap<>();
-    private Map<String, String> resLabels = new HashMap<>();
+    /**
+     * Label key to its allowed values. Several values for one key mean "or", different keys mean "and".
+     */
+    private Map<String, List<String>> nsLabels = new HashMap<>();
+
+    /**
+     * Label key to its allowed values. Several values for one key mean "or", different keys mean "and".
+     */
+    private Map<String, List<String>> resLabels = new HashMap<>();
+
     private Long resyncPeriod;
     private String clientName = "";
     private Set<String> nsNames = new HashSet<>();

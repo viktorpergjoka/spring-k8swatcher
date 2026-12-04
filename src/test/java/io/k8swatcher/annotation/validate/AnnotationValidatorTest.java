@@ -94,6 +94,27 @@ public class AnnotationValidatorTest {
         assertThrows(IllegalArgumentException.class, () -> validator.validateInformerAnnotations());
     }
 
+    @Informer(resLabels = {"app=foo,bar"})
+    static class CommaSeparatedValuesBean {}
+
+    @Test
+    public void testCommaSeparatedValuesWithoutInAreRejected() {
+        Mockito.when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Map.of("commaBean", new CommaSeparatedValuesBean()));
+        validator.init();
+
+        assertThrows(MalformedParametersException.class, () -> validator.validateInformerAnnotations());
+    }
+
+    @Test
+    public void testSeveralValuesForOneLabelAreAllowed() {
+        Mockito.when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Map.of("multiValueLabelTestBean", this.informerBeanMap.get("multiValueLabelTestBean")));
+        validator.init();
+
+        assertDoesNotThrow(() -> validator.validateInformerAnnotations());
+    }
+
     @Test
     public void testDuplicateNsNames() {
         Mockito.when(ctx.getBeansWithAnnotation(Informer.class))

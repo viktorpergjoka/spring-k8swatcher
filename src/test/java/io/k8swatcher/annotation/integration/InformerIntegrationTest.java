@@ -54,6 +54,9 @@ class InformerIntegrationTest {
     private InformerConfigurationProperty cfgProp;
     private AnnotationValidator validator;
 
+    // URL encoded form of: team=a,env in (dev,test)
+    private static final String IN_SELECTOR = "team%3Da%2Cenv%20in%20%28dev%2Ctest%29";
+
     @Informer(nsNames = {"test-ns"})
     static class SimpleInformerBean {
         @Watch(event = EventType.ADD, resource = Namespace.class)
@@ -167,7 +170,7 @@ class InformerIntegrationTest {
                 .once();
 
         InformerConfiguration cfg = new InformerConfiguration(
-                Map.of("env", "test"), Collections.emptyMap(), 1000L, "default", Collections.emptySet());
+                Map.of("env", List.of("test")), Collections.emptyMap(), 1000L, "default", Collections.emptySet());
         cfgProp.getConfig().put("default", cfg);
 
         SharedIndexInformer<Namespace> informer =
@@ -275,5 +278,46 @@ class InformerIntegrationTest {
         assertFalse(informers.isEmpty());
 
         informers.forEach(SharedIndexInformer::stop);
+    }
+
+    @Test
+    void informerCreator_sendsInSelector_whenNamespaceLabelHasSeveralValues() {
+        Namespace ns1 = new NamespaceBuilder()
+                .withNewMetadata()
+                .withName("ns1")
+                .addToLabels("env", "dev")
+                .endMetadata()
+                .build();
+
+        io.fabric8.kubernetes.api.model.NamespaceList nsList = new io.fabric8.kubernetes.api.model.NamespaceList();
+        nsList.setItems(List.of(ns1));
+
+        server.expect()
+                .get()
+                .withPath("/api/v1/namespaces?labelSelector=" + IN_SELECTOR)
+                .andReturn(200, nsList)
+                .once();
+
+        Map<String, List<String>> nsLabels = new java.util.LinkedHashMap<>();
+        nsLabels.put("team", List.of("a"));
+        nsLabels.put("env", List.of("dev", "test"));
+        InformerConfiguration defaultCfg =
+                new InformerConfiguration(nsLabels, Collections.emptyMap(), 1000L, "", Collections.emptySet());
+        cfgProp.getConfig().put("default", defaultCfg);
+
+        @Informer
+        class LabelInformerBean {
+            @Watch(event = EventType.ADD, resource = Pod.class)
+            public void onPodAdd(Pod pod) {}
+        }
+        when(ctx.getBeansWithAnnotation(Informer.class)).thenReturn(Map.of("labelBean", new LabelInformerBean()));
+
+        InformerCreator informerCreator = new InformerCreator(ctx, cfgProp, kubeClientFactory);
+
+        List<SharedIndexInformer<?>> informers =
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(informerCreator, "createInformers");
+
+        assertNotNull(informers);
+        assertEquals(1, informers.size());
     }
 }
