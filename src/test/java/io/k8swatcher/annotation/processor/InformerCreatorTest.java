@@ -16,6 +16,7 @@
 package io.k8swatcher.annotation.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -365,6 +366,125 @@ class InformerCreatorTest {
 
         verify(nsOp).runnableInformer(1000L);
         verify(informer).addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(1000L));
+    }
+
+    @Test
+    void createInformers_adjustsResyncPeriod_whenConfigValueTooSmall() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBean()));
+        stubDefaultConfigWithResyncPeriod(500L);
+        stubNamespaceInformer(1000L);
+
+        var result = informerCreator.createInformers();
+        assertEquals(1, result.size());
+
+        verify(nsOp).runnableInformer(1000L);
+        verify(informer).addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(1000L));
+    }
+
+    @Informer(resyncPeriod = 0L)
+    static class TestBeanWithoutResync {
+        @Watch(event = EventType.ADD, resource = Namespace.class)
+        public void onNamespace(Namespace ns) {}
+    }
+
+    @Test
+    void createInformers_turnsResyncOff_whenResyncPeriodIsZero() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBeanWithoutResync()));
+        stubDefaultConfigWithResyncPeriod(null);
+        stubNamespaceInformer(0L);
+
+        var result = informerCreator.createInformers();
+        assertEquals(1, result.size());
+
+        verify(nsOp).runnableInformer(0L);
+        verify(informer).addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(0L));
+    }
+
+    @Informer(resyncPeriod = 2000L)
+    static class TestBeanWithResyncPeriod {
+        @Watch(event = EventType.ADD, resource = Namespace.class)
+        public void onNamespace(Namespace ns) {}
+    }
+
+    @Test
+    void createInformers_turnsResyncOff_whenConfigResyncPeriodIsZero() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBeanWithResyncPeriod()));
+        stubDefaultConfigWithResyncPeriod(0L);
+        stubNamespaceInformer(0L);
+
+        var result = informerCreator.createInformers();
+        assertEquals(1, result.size());
+
+        verify(nsOp).runnableInformer(0L);
+        verify(informer).addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(0L));
+    }
+
+    @Test
+    void createInformers_usesConfigResyncPeriod_whenAnnotationResyncPeriodIsZero() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBeanWithoutResync()));
+        stubDefaultConfigWithResyncPeriod(2000L);
+        stubNamespaceInformer(2000L);
+
+        var result = informerCreator.createInformers();
+        assertEquals(1, result.size());
+
+        verify(nsOp).runnableInformer(2000L);
+        verify(informer).addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(2000L));
+    }
+
+    @Informer(resyncPeriod = -1L)
+    static class TestBeanWithNegativeResyncPeriod {
+        @Watch(event = EventType.ADD, resource = Namespace.class)
+        public void onNamespace(Namespace ns) {}
+    }
+
+    @Test
+    void createInformers_throws_whenResyncPeriodIsNegative() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBeanWithNegativeResyncPeriod()));
+        when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", new InformerConfiguration()));
+
+        IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class, () -> informerCreator.createInformers());
+
+        assertTrue(exception.getMessage().contains("-1"));
+        assertTrue(exception.getMessage().contains(TestBeanWithNegativeResyncPeriod.class.getName()));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void createInformers_throws_whenConfigResyncPeriodIsNegative() {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBean()));
+        InformerConfiguration defaultCfg =
+                new InformerConfiguration(Collections.emptyMap(), Collections.emptyMap(), -1L, "", Set.of("ns-a"));
+        when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", defaultCfg));
+
+        IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class, () -> informerCreator.createInformers());
+
+        assertTrue(exception.getMessage().contains("-1"));
+        assertTrue(exception.getMessage().contains(TestBean.class.getName()));
+        verifyNoInteractions(client);
+    }
+
+    private void stubDefaultConfigWithResyncPeriod(Long resyncPeriod) {
+        InformerConfiguration defaultCfg = new InformerConfiguration(
+                Collections.emptyMap(), Collections.emptyMap(), resyncPeriod, "", Set.of("ns-a"));
+        when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", defaultCfg));
+    }
+
+    private void stubNamespaceInformer(long expectedResyncPeriod) {
+        when(kubeClientFactory.getClient("default")).thenReturn(client);
+        when(client.resources(Namespace.class)).thenReturn(nsOp);
+        when(nsOp.inNamespace("ns-a")).thenReturn(nsOp);
+        when(nsOp.runnableInformer(expectedResyncPeriod)).thenReturn(informer);
+        when(informer.addEventHandlerWithResyncPeriod(any(IndexInformerResHandler.class), eq(expectedResyncPeriod)))
+                .thenReturn(informer);
     }
 
     @Informer

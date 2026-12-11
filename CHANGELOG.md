@@ -1,5 +1,18 @@
 ## CHANGELOG
 
+### 2.2.0
+
+#### Bugs
+* Fix #41: `resyncPeriod = 0` turns the resync off
+  * With `0` the `UPDATE` methods are only called when a resource really changes. Before, `0` was raised to 1000
+  * Values from 1 to 999 are still raised to 1000
+  * This works in the annotation and in `application.yml`. See the README section "Watch methods"
+
+#### _**Note**_: Breaking changes
+* `resyncPeriod = 0` no longer means a resync every second. If you set `0` and rely on the resync, use `1000`
+* A negative `resyncPeriod` now stops the application at startup with an `IllegalArgumentException`. Before, it was
+  raised to 1000
+
 ### 2.1.0
 
 #### Enhancement
