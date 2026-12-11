@@ -42,5 +42,10 @@ public @interface Informer {
      */
     String[] resLabels() default {};
 
+    /**
+     * How often the {@code UPDATE} methods are called again for all watched resources, in milliseconds.
+     * {@code 0} turns the resync off. Values from 1 to 999 are raised to 1000. A negative value stops the
+     * application at startup.
+     */
     long resyncPeriod() default 1000L;
 }

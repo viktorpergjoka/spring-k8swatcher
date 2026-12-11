@@ -63,7 +63,7 @@ Gradle:
 
 ```groovy
 implementation 'org.springframework.boot:spring-boot-starter'
-implementation 'io.k8swatcher:spring-k8swatcher:2.1.0'
+implementation 'io.k8swatcher:spring-k8swatcher:2.2.0'
 ```
 
 Maven:
@@ -77,7 +77,7 @@ Maven:
 <dependency>
   <groupId>io.k8swatcher</groupId>
   <artifactId>spring-k8swatcher</artifactId>
-  <version>2.1.0</version>
+  <version>2.2.0</version>
 </dependency>
 ```
 
@@ -91,7 +91,7 @@ The Fabric8 Kubernetes Client is included. To use your own version, exclude the 
 Gradle:
 
 ```groovy
-implementation('io.k8swatcher:spring-k8swatcher:2.1.0') {
+implementation('io.k8swatcher:spring-k8swatcher:2.2.0') {
     exclude group: 'io.fabric8', module: 'kubernetes-client'
 }
 ```
@@ -102,7 +102,7 @@ Maven:
 <dependency>
   <groupId>io.k8swatcher</groupId>
   <artifactId>spring-k8swatcher</artifactId>
-  <version>2.1.0</version>
+  <version>2.2.0</version>
   <exclusions>
     <exclusion>
       <groupId>io.fabric8</groupId>
@@ -198,6 +198,22 @@ public void podUpdated(Pod oldPod, Pod newPod) {
 }
 ```
 
+If you don't need the resync, turn it off with `resyncPeriod = 0`. Then `UPDATE` methods are only called when
+a resource really changes:
+
+```java
+@Informer(resyncPeriod = 0)
+public class MyInformer {
+
+    @Watch(event = EventType.UPDATE, resource = Pod.class)
+    public void podUpdated(Pod oldPod, Pod newPod) { }
+}
+```
+
+In `application.yml` it is `resyncPeriod: 0` (see [Configuration](#configuration)).
+
+Values from 1 to 999 are too small and are raised to 1000. With a negative value the application fails at startup.
+
 
 ## Configuration
 
@@ -208,7 +224,7 @@ You can limit what an informer watches. These options exist:
 | `nsNames`      | Watch only the namespaces with these names.                                              | all namespaces         |
 | `nsLabels`     | Watch only the namespaces that have all of these labels. Ignored if `nsNames` is set.    | all namespaces         |
 | `resLabels`    | Watch only the resources that have all of these labels.                                  | all resources          |
-| `resyncPeriod` | How often `UPDATE` methods are called again for all watched resources, in milliseconds. Values below 1000 are raised to 1000. | `1000` |
+| `resyncPeriod` | How often `UPDATE` methods are called again for all watched resources, in milliseconds. `0` turns the resync off. Values from 1 to 999 are raised to 1000. | `1000` |
 | `clientName`   | Bean name of the `KubernetesClient` to use. See [Using your own Kubernetes client](#using-your-own-kubernetes-client). | the default client |
 
 You can set them in the `@Informer` annotation or in `application.yml`.

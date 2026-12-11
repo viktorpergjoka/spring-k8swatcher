@@ -38,12 +38,18 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 
 @Component
 @AllArgsConstructor
 @Slf4j
 @SuppressWarnings({"rawtypes", "unchecked"})
 public class InformerCreator {
+
+    /**
+     * Smallest resync period the Fabric8 client accepts, apart from 0, which turns the resync off.
+     */
+    private static final long MIN_RESYNC_PERIOD_MILLIS = 1000L;
 
     private ApplicationContext ctx;
     private InformerConfigurationProperty cfg;
@@ -78,10 +84,14 @@ public class InformerCreator {
                         .toList();
                 informerList.addAll(informers);
             });
+            String informerClassName = ClassUtils.getUserClass(beanClass).getName();
             if (namespaces.isEmpty()) {
-                log.error("No namespaces found with labels {}.", informerConfiguration.getNsLabels());
+                log.error(
+                        "No namespaces found with labels {} for {}.",
+                        informerConfiguration.getNsLabels(),
+                        informerClassName);
             } else {
-                log.info("watching namespaces {}", namespaces);
+                log.info("{} is watching namespaces {}", informerClassName, namespaces);
             }
         });
         return informerList;
@@ -192,12 +202,20 @@ public class InformerCreator {
         if (resyncPeriod == null) {
             resyncPeriod = informer.resyncPeriod();
         }
-        if (resyncPeriod < 1000) {
+        String informerClassName = AopUtils.getTargetClass(bean).getName();
+        if (resyncPeriod < 0) {
+            throw new IllegalArgumentException("Invalid resyncPeriod " + resyncPeriod + " for class "
+                    + informerClassName + ". It has to be 0 (no resync) or at least " + MIN_RESYNC_PERIOD_MILLIS);
+        }
+        if (resyncPeriod == 0) {
+            log.debug("Resync is turned off for class {}", informerClassName);
+        } else if (resyncPeriod < MIN_RESYNC_PERIOD_MILLIS) {
             log.warn(
-                    "Resync period {} for class {} is too small. Changing it to minimal allowed value of 1000",
+                    "Resync period {} for class {} is too small. Changing it to minimal allowed value of {}",
                     resyncPeriod,
-                    bean.getClass().getName());
-            resyncPeriod = 1000L;
+                    informerClassName,
+                    MIN_RESYNC_PERIOD_MILLIS);
+            resyncPeriod = MIN_RESYNC_PERIOD_MILLIS;
         }
         Set<String> nsNames = informerConfiguration.getNsNames();
         if (nsNames.isEmpty()) {
