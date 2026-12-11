@@ -38,6 +38,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 
 @Component
 @AllArgsConstructor
@@ -83,10 +84,14 @@ public class InformerCreator {
                         .toList();
                 informerList.addAll(informers);
             });
+            String informerClassName = ClassUtils.getUserClass(beanClass).getName();
             if (namespaces.isEmpty()) {
-                log.error("No namespaces found with labels {}.", informerConfiguration.getNsLabels());
+                log.error(
+                        "No namespaces found with labels {} for {}.",
+                        informerConfiguration.getNsLabels(),
+                        informerClassName);
             } else {
-                log.info("watching namespaces {}", namespaces);
+                log.info("{} is watching namespaces {}", informerClassName, namespaces);
             }
         });
         return informerList;

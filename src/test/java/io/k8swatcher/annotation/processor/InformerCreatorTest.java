@@ -47,9 +47,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class InformerCreatorTest {
 
     @Mock
@@ -470,6 +472,46 @@ class InformerCreatorTest {
         assertTrue(exception.getMessage().contains("-1"));
         assertTrue(exception.getMessage().contains(TestBean.class.getName()));
         verifyNoInteractions(client);
+    }
+
+    @Test
+    void createInformers_logsInformerClassWithWatchedNamespaces(CapturedOutput output) {
+        Map<String, Object> beans = new LinkedHashMap<>();
+        beans.put("testBean", new TestBean());
+        beans.put("otherBean", new TestBeanWithResyncPeriod());
+        when(ctx.getBeansWithAnnotation(Informer.class)).thenReturn(beans);
+        stubDefaultConfigWithResyncPeriod(1500L);
+        stubNamespaceInformer(1500L);
+
+        var result = informerCreator.createInformers();
+        assertEquals(2, result.size());
+
+        assertTrue(output.getOut().contains(TestBean.class.getName() + " is watching namespaces [ns-a]"));
+        assertTrue(
+                output.getOut().contains(TestBeanWithResyncPeriod.class.getName() + " is watching namespaces [ns-a]"));
+    }
+
+    @Test
+    void createInformers_logsInformerClass_whenNoNamespacesFound(CapturedOutput output) {
+        when(ctx.getBeansWithAnnotation(Informer.class))
+                .thenReturn(Collections.singletonMap("testBean", new TestBean()));
+        InformerConfiguration defaultCfg = new InformerConfiguration(
+                Map.of("env", List.of("prod")), Collections.emptyMap(), 1500L, "", Collections.emptySet());
+        when(cfgProp.getConfig()).thenReturn(Collections.singletonMap("default", defaultCfg));
+        when(kubeClientFactory.getClient("default")).thenReturn(client);
+
+        MixedOperation<Namespace, NamespaceList, Resource<Namespace>> namespacesOp = mock(MixedOperation.class);
+        FilterWatchListDeletable<Namespace, NamespaceList, Resource<Namespace>> filteredOp =
+                mock(FilterWatchListDeletable.class);
+        when(client.namespaces()).thenReturn(namespacesOp);
+        when(namespacesOp.withLabels(Map.of("env", "prod"))).thenReturn(filteredOp);
+        when(filteredOp.list()).thenReturn(new NamespaceList());
+
+        var result = informerCreator.createInformers();
+        assertTrue(result.isEmpty());
+
+        assertTrue(output.getOut()
+                .contains("No namespaces found with labels {env=[prod]} for " + TestBean.class.getName()));
     }
 
     private void stubDefaultConfigWithResyncPeriod(Long resyncPeriod) {
